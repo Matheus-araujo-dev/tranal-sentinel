@@ -116,6 +116,10 @@ brazilianportuguese.Desinstalar=Desinstalar o TRANAL SENTINEL
 Name: "iniciarcomwindows"; Description: "{cm:IniciarComWindows}"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
 
+[Dirs]
+; Antes dos arquivos: eles já nascem com a permissão da pasta fechada.
+Name: "{app}"; AfterInstall: FecharPastaDoApp
+
 [Files]
 ; ignoreversion: a versão nova sempre substitui a instalada, mesmo quando o
 ; número do arquivo não sobe (um rebuild local sai com o piso do
@@ -163,6 +167,13 @@ Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM {#AppExeName}"; Flags: ru
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""{#NomeTarefa}"" /F"; Flags: runhidden waituntilterminated; RunOnceId: "RemoverTarefa"
 
 [Code]
+#include "proteger-pasta.iss"
+
+procedure FecharPastaDoApp;
+begin
+  ProtegerPasta(ExpandConstant('{app}'), '{#AppPasta}');
+end;
+
 { O PawnIO falta? É a mesma chave que o app confere
   (SensorMonitor.IsPawnIOInstalled), na visão de 64 bits do registro. }
 function PrecisaDoPawnIO: Boolean;
