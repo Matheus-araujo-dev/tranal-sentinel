@@ -247,6 +247,8 @@ INSTALAÇÃO
   (ou na pasta que você escolher), cria atalho no menu Iniciar, registra a
   desinstalação no Painel de Controle e faz o app abrir junto com o Windows (sem
   pedir UAC a cada login).
+- A pasta do app fica fechada: só administrador troca os arquivos dela. Se o app
+  avisar "Pasta do app sem proteção", siga o que o aviso diz.
 - Quem tinha o instalador antigo (TranalSetup.exe, até a v0.36) é migrado na
   primeira atualização: a pasta velha, os atalhos e a entrada de desinstalação
   antigos saem depois que a instalação nova estiver pronta.

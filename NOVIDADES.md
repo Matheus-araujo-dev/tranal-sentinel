@@ -1,3 +1,15 @@
+## Novidades — a pasta do app só aceita administrador
+
+**Outro programa não consegue mais trocar o Sentinel.** O app abre como
+administrador junto com o Windows. Instalado fora do disco do Windows (em
+`E:\Program Files`, por exemplo), a pasta dele aceitava gravação de qualquer
+programa. Agora o instalador fecha a pasta: só administrador grava, os outros
+leem e abrem. Vale também para quem já tem o app, na próxima atualização.
+
+**O app avisa se a pasta estiver aberta.** O aviso aparece na lateral e diz o que
+fazer. Ele também aparece quando a pasta do app está fechada, mas uma pasta de
+cima pode ser trocada: aí o caminho é instalar no disco do Windows.
+
 ## Novidades — atalho à sua escolha, timings na tela e o PawnIO travado
 
 **Você escolhe o atalho do monitor.** O Ctrl + Shift + O é o mesmo atalho do
