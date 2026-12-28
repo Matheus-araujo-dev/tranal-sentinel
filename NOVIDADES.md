@@ -16,6 +16,17 @@ Windows (normalmente `C:`). Só atualizar não muda o app de lugar.
 fazer. Ele também aparece quando a pasta do app está fechada, mas uma pasta de
 cima pode ser trocada.
 
+**A DLL da Corsair é conferida toda vez.** O app só carrega a DLL das luzes se
+ela tiver a assinatura digital da Corsair. Se a conferência falhar, a página
+TRANAL INTEGRAÇÃO diz o motivo e oferece baixar a oficial de novo.
+
+**"Restaurar originais" não perde mais o valor original.** Se um ajuste do
+Windows não voltar, o valor continua guardado e o app diz qual foi, para você
+tentar de novo. O botão também não apaga mais a cópia dos serviços suspensos.
+
+**O instalador do driver fica em pasta fechada.** O arquivo baixado da NVIDIA ou
+da AMD não pode ser trocado entre a conferência da assinatura e a abertura.
+
 ## Novidades — atalho à sua escolha, timings na tela e o PawnIO travado
 
 **Você escolhe o atalho do monitor.** O Ctrl + Shift + O é o mesmo atalho do
