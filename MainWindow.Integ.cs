@@ -133,7 +133,8 @@ public partial class MainWindow
             BtnLightSdk.Visibility = dllProblem != null ? Visibility.Visible : Visibility.Collapsed;
             if (dllProblem != null)
             {
-                LightStatus.Text = "O SDK da Corsair (iCUESDK.x64_2019.dll) ainda não está instalado. Clique em BAIXAR O SDK DA CORSAIR: "
+                LightStatus.Text = (_cue.DllRecusada ? dllProblem : "O SDK da Corsair (iCUESDK.x64_2019.dll) ainda não está instalado.")
+                                   + " Clique em BAIXAR O SDK DA CORSAIR: "
                                    + "o programa baixa só essa DLL do repositório oficial da Corsair e a instala para você.";
                 return;
             }

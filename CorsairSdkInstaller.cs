@@ -9,8 +9,8 @@ namespace TranalSentinel;
 
 /// <summary>
 /// Baixa o SDK oficial da Corsair (github.com/CorsairOfficial/cue-sdk, última release) e extrai SOMENTE o iCUESDK.x64_2019.dll
-/// para %AppData%\Tranal. Só roda quando o usuário confirma. A assinatura digital da DLL é verificada pelo Windows:
-/// assinatura inválida ou de outro fabricante apaga o arquivo e cancela; sem assinatura gera só um aviso.
+/// para %AppData%\TranalSentinel. Só roda quando o usuário confirma. A assinatura digital da DLL é verificada pelo Windows:
+/// inválida, de outro fabricante ou ausente cancela a instalação.
 /// </summary>
 public static class CorsairSdkInstaller
 {
@@ -109,7 +109,7 @@ public static class CorsairSdkInstaller
         return outPath;
     }
 
-    /// <summary>Confere o arquivo; lança exceção se for inválido ou de outro fabricante, e devolve o aviso quando não tem assinatura.</summary>
+    /// <summary>Confere o arquivo baixado; lança exceção com a explicação se ele não serve.</summary>
     private static string Verify(string path)
     {
         var fi = new FileInfo(path);
@@ -117,25 +117,32 @@ public static class CorsairSdkInstaller
         using (var fs = File.OpenRead(path))
             if (fs.ReadByte() != 'M' || fs.ReadByte() != 'Z') throw new InvalidOperationException("O arquivo extraído não é uma DLL do Windows.");
 
+        ConferirAssinatura(path);
+        return "Assinatura digital da Corsair válida.";
+    }
+
+    /// <summary>Lança quando a DLL não está assinada pela Corsair. Vale na instalação e em cada carga.</summary>
+    internal static void ConferirAssinatura(string path)
+    {
         int trust = WinVerifyTrustFile(path);
-        if (trust == unchecked((int)0x800B0100)) return "Aviso: a DLL não tem assinatura digital (origem: repositório oficial da Corsair no GitHub).";
-        if (trust != 0) throw new InvalidOperationException($"A assinatura digital da DLL é inválida (0x{trust:X8}). O arquivo foi descartado.");
+        if (trust == unchecked((int)0x800B0100)) throw new InvalidOperationException("A DLL não tem assinatura digital.");
+        if (trust != 0) throw new InvalidOperationException($"A assinatura digital da DLL é inválida (0x{trust:X8}).");
 
         string signer = "";
         try
         {
 #pragma warning disable SYSLIB0057
             using var cert = X509Certificate.CreateFromSignedFile(path);
-            signer = new X509Certificate2(cert).Subject;
+            // Só o nome do titular: "Corsair" noutro campo do certificado não vale.
+            signer = new X509Certificate2(cert).GetNameInfo(X509NameType.SimpleName, false);
 #pragma warning restore SYSLIB0057
         }
         catch
         {
             // O certificado não pode ser lido pelo .NET: o nome do signatário fica vazio e a DLL é descartada logo abaixo, com a mensagem dizendo isso.
         }
-        if (!signer.Contains("Corsair", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException($"A DLL está assinada por outro fabricante ({signer}). O arquivo foi descartado.");
-        return "Assinatura digital da Corsair válida.";
+        if (!signer.StartsWith("Corsair ", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"A DLL está assinada por outro fabricante ({signer}).");
     }
 
     // ---- WinVerifyTrust (verificação de assinatura Authenticode feita pelo próprio Windows) ----

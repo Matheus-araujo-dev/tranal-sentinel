@@ -30,7 +30,7 @@ public sealed class CorsairDevice
 
 /// <summary>
 /// Ponte com o iCUE SDK v4 da Corsair (iCUESDK.x64_2019.dll). A DLL não vem junto: é carregada em tempo de execução
-/// da pasta do programa ou de %AppData%\Tranal. O iCUE precisa estar aberto, com o SDK habilitado nas configurações.
+/// da pasta do programa ou de %AppData%\TranalSentinel, sempre depois de conferir a assinatura da Corsair. O iCUE precisa estar aberto, com o SDK habilitado nas configurações.
 /// Nada é gravado no hardware: as cores valem enquanto o controle estiver ativo e voltam ao iCUE ao liberar.
 /// </summary>
 public sealed unsafe class CorsairSdk : IDisposable
@@ -62,6 +62,8 @@ public sealed unsafe class CorsairSdk : IDisposable
     /// <summary>Estado da sessão com o iCUE (6 = conectado).</summary>
     public int State { get; private set; }
     public event Action<int>? StateChanged;
+    /// <summary>A DLL existe, mas não passou na conferência ou não carregou.</summary>
+    public bool DllRecusada { get; private set; }
     public bool DllLoaded => _lib != IntPtr.Zero;
     public string? LoadedFrom { get; private set; }
 
@@ -84,13 +86,26 @@ public sealed unsafe class CorsairSdk : IDisposable
         if (DllLoaded) return null;
         var dirs = new List<string> { AppContext.BaseDirectory, Path.Combine(AppContext.BaseDirectory, "x64"), AppSettings.Folder };
         var names = new[] { DllFile, "iCUESDK.dll" };
+        DllRecusada = false;
+        string? recusa = null;
         foreach (var d in dirs)
             foreach (var n in names)
             {
                 string p = Path.Combine(d, n);
-                if (File.Exists(p) && NativeLibrary.TryLoad(p, out _lib)) { LoadedFrom = p; goto loaded; }
+                if (!File.Exists(p)) continue;
+                try
+                {
+                    _lib = CargaDeDll.Conferida(p, CorsairSdkInstaller.ConferirAssinatura, out string real);
+                    LoadedFrom = real;
+                    goto loaded;
+                }
+                catch (Exception ex)
+                {
+                    // Uma cópia ruim não impede a boa de outra pasta; o motivo da primeira vai para a tela.
+                    recusa ??= $"Não usei {p}. {ex.Message}";
+                }
             }
-        if (NativeLibrary.TryLoad(DllFile, out _lib)) { LoadedFrom = DllFile; goto loaded; }
+        if (recusa != null) { DllRecusada = true; return recusa; }
         return $"Não encontrei o {DllFile}. Use o botão BAIXAR O SDK DA CORSAIR (ou copie a DLL para a pasta do TranalSentinel.exe ou para {AppSettings.Folder}).";
 
     loaded:
@@ -109,7 +124,7 @@ public sealed unsafe class CorsairSdk : IDisposable
         }
         catch (Exception ex)
         {
-            NativeLibrary.Free(_lib); _lib = IntPtr.Zero;
+            NativeLibrary.Free(_lib); _lib = IntPtr.Zero; LoadedFrom = null; DllRecusada = true;
             return $"A DLL carregou, mas não tem as funções esperadas do iCUE SDK v4 ({ex.Message}). Use a versão 4.x do SDK.";
         }
     }
