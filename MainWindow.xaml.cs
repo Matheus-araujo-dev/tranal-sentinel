@@ -1279,7 +1279,7 @@ public partial class MainWindow : Window
 
     private void BtnRestoreTweaks_Click(object sender, RoutedEventArgs e)
     {
-        if (_settings.TweakBackup.Count == 0)
+        if (!_tweaks.Any(t => WindowsTweaks.ChavesDe(t, _settings).Count > 0))
         {
             MessageBox.Show("Nenhum ajuste foi alterado pelo TRANAL SENTINEL ainda.", "TRANAL OTIMIZA",
                             MessageBoxButton.OK, MessageBoxImage.Information);
@@ -1289,8 +1289,19 @@ public partial class MainWindow : Window
                                 "TRANAL OTIMIZA", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (r != MessageBoxResult.Yes) return;
         bool restart = _tweaks.Any(t => t.NeedsRestart && _settings.TweakBackup.ContainsKey(t.Id));
-        WindowsTweaks.RestoreAll(_tweaks, _settings);
-        foreach (var t in _tweaks) { t.Refresh(); t.Status = "Restaurado."; }
+        var mexidos = _tweaks.Where(t => WindowsTweaks.ChavesDe(t, _settings).Count > 0).Select(t => t.Id).ToHashSet();
+        var falhas = WindowsTweaks.RestoreAll(_tweaks, _settings);
+        foreach (var t in _tweaks)
+        {
+            t.Refresh();
+            if (mexidos.Contains(t.Id))
+                t.Status = falhas.Contains(t.Id) ? "Não voltou. O valor original continua guardado." : "Restaurado.";
+        }
+        if (falhas.Count > 0)
+            MessageBox.Show("Estes ajustes não voltaram:\n\n" +
+                            string.Join("\n", _tweaks.Where(t => falhas.Contains(t.Id)).Select(t => "• " + t.Title)) +
+                            "\n\nO valor original continua guardado: tente de novo.", "TRANAL OTIMIZA",
+                            MessageBoxButton.OK, MessageBoxImage.Warning);
         if (restart) MessageBox.Show("Alguns ajustes só voltam ao original depois de reiniciar o PC.", "TRANAL OTIMIZA");
     }
 
