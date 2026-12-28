@@ -123,7 +123,12 @@ public partial class App : Application
             System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
 
         base.OnStartup(e);
-        new MainWindow().Show();
+        var janela = new MainWindow();
+        janela.Show();
+
+        // O app abre como administrador no logon: se um programa comum consegue
+        // trocar os arquivos dele, o dono precisa saber.
+        janela.ConferirPastaDaInstalacao();
     }
 
     /// <summary>Lê o valor de um argumento do tipo "--nome valor".</summary>

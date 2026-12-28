@@ -1,3 +1,32 @@
+## Novidades — a pasta do app só aceita administrador
+
+**A pasta do app agora só aceita gravação de administrador.** O app abre como
+administrador junto com o Windows. Instalado fora do disco do Windows (em
+`E:\Program Files`, por exemplo), a pasta dele aceitava gravação de qualquer
+programa. Agora o instalador fecha a pasta: só administrador grava, os outros
+leem e abrem. Vale também para quem já tem o app, na próxima atualização.
+
+**Fora do disco do Windows, a proteção ainda não é completa.** O instalador não
+mexe nas pastas de cima, que têm outros programas: ali, um programa comum ainda
+pode trocar a pasta inteira por outra. Para a pasta ficar protegida por
+completo, desinstale e instale de novo em Arquivos de Programas do disco do
+Windows (normalmente `C:`). Só atualizar não muda o app de lugar.
+
+**O app avisa se a pasta estiver aberta.** O aviso aparece na lateral e diz o que
+fazer. Ele também aparece quando a pasta do app está fechada, mas uma pasta de
+cima pode ser trocada.
+
+**A DLL da Corsair é conferida toda vez.** O app só carrega a DLL das luzes se
+ela tiver a assinatura digital da Corsair. Se a conferência falhar, a página
+TRANAL INTEGRAÇÃO diz o motivo e oferece baixar a oficial de novo.
+
+**"Restaurar originais" não perde mais o valor original.** Se um ajuste do
+Windows não voltar, o valor continua guardado e o app diz qual foi, para você
+tentar de novo. O botão também não apaga mais a cópia dos serviços suspensos.
+
+**O instalador do driver fica em pasta fechada.** O arquivo baixado da NVIDIA ou
+da AMD não pode ser trocado entre a conferência da assinatura e a abertura.
+
 ## Novidades — atalho à sua escolha, timings na tela e o PawnIO travado
 
 **Você escolhe o atalho do monitor.** O Ctrl + Shift + O é o mesmo atalho do

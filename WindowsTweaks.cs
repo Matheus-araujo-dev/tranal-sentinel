@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using Microsoft.Win32;
 
 namespace TranalSentinel;
@@ -66,7 +67,14 @@ public static class WindowsTweaks
                     PowerCfg($"/setactive {prev}");
                 else PowerCfg("/setactive 381b4222-f694-41f0-9685-ff5bb260df2e"); // Equilibrado
             },
-            Restore = s => { if (s.TweakBackup.GetValueOrDefault("power") is string prev) PowerCfg($"/setactive {prev}"); },
+            Restore = s =>
+            {
+                if (s.TweakBackup.GetValueOrDefault("power") is not string prev) return;
+                PowerCfg($"/setactive {prev}");
+                // O powercfg não lança quando o plano não existe mais: só a leitura diz se voltou.
+                if (!prev.Equals(ActiveScheme(), StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("O plano de energia original não voltou.");
+            },
         },
         RegTweak("gamemode", "Modo de Jogo",
             "Dá prioridade ao jogo e evita que o Windows Update instale ou reinicie durante a partida.",
@@ -166,12 +174,14 @@ public static class WindowsTweaks
             },
             Restore = s =>
             {
+                bool voltou = true;
                 if (s.TweakBackup.TryGetValue("roda.linhas", out var l) &&
                     uint.TryParse(l, NumberStyles.Integer, CultureInfo.InvariantCulture, out var lv))
-                    GravarLinhasPorEntalhe(lv);
+                    voltou &= GravarLinhasPorEntalhe(lv);
                 if (s.TweakBackup.TryGetValue("roda.chars", out var c) &&
                     uint.TryParse(c, NumberStyles.Integer, CultureInfo.InvariantCulture, out var cv))
-                    GravarCaracteresPorEntalhe(cv);
+                    voltou &= GravarCaracteresPorEntalhe(cv);
+                if (!voltou) throw new InvalidOperationException("O Windows recusou a rolagem original.");
             },
         },
         new Tweak
@@ -200,14 +210,37 @@ public static class WindowsTweaks
         },
     };
 
-    /// <summary>Desfaz tudo que foi alterado pelo app (valores guardados antes da primeira alteração).</summary>
-    public static void RestoreAll(IEnumerable<Tweak> tweaks, AppSettings s)
+    /// <summary>
+    /// Desfaz os ajustes alterados pelo app (valores guardados antes da primeira alteração) e devolve o Id dos
+    /// que não voltaram.
+    /// </summary>
+    /// <remarks>
+    /// O original só sai da cópia quando o ajuste voltou: com ele apagado, não haveria segunda tentativa. A mesma
+    /// cópia guarda os serviços suspensos e a energia do PCIe, que não são ajustes e ficam como estão.
+    /// </remarks>
+    public static IReadOnlyList<string> RestoreAll(IEnumerable<Tweak> tweaks, AppSettings s)
     {
+        var falhas = new List<string>();
         foreach (var t in tweaks)
-            try { t.Restore(s); } catch { /* Um ajuste que não voltou é motivo para o app seguir: os outros também precisam ser desfeitos. */ }
-        s.TweakBackup.Clear();
+        {
+            var chaves = ChavesDe(t, s);
+            if (chaves.Count == 0) continue;
+            try { t.Restore(s); }
+            catch
+            {
+                // Um ajuste que não voltou não impede os outros: ele fica guardado e é apontado na tela.
+                falhas.Add(t.Id);
+                continue;
+            }
+            foreach (var c in chaves) s.TweakBackup.Remove(c);
+        }
         s.Save();
+        return falhas;
     }
+
+    /// <summary>As entradas da cópia que pertencem ao ajuste: o Id dele ou "Id.parte".</summary>
+    internal static List<string> ChavesDe(Tweak t, AppSettings s) =>
+        s.TweakBackup.Keys.Where(k => k == t.Id || k.StartsWith(t.Id + ".", StringComparison.Ordinal)).ToList();
 
     // ------------------------------------------------------------------ registro
 
@@ -232,20 +265,50 @@ public static class WindowsTweaks
         return k?.GetValue(name)?.ToString();
     }
 
-    private static void SetDword(AppSettings s, string backupKey, RegistryKey hive, string path, string name, int value)
+    internal static void SetDword(AppSettings s, string backupKey, RegistryKey hive, string path, string name, int value)
     {
         if (!s.TweakBackup.ContainsKey(backupKey))
-            s.TweakBackup[backupKey] = ReadDword(hive, path, name)?.ToString() ?? "<ausente>";
+            s.TweakBackup[backupKey] = CopiaDoValor(hive, path, name);
         using var k = hive.CreateSubKey(path);
         k.SetValue(name, value, RegistryValueKind.DWord);
     }
 
-    private static void RestoreDword(AppSettings s, string backupKey, RegistryKey hive, string path, string name)
+    internal static void RestoreDword(AppSettings s, string backupKey, RegistryKey hive, string path, string name)
     {
         if (s.TweakBackup.GetValueOrDefault(backupKey) is not string prev) return;
         using var k = hive.CreateSubKey(path);
         if (prev == "<ausente>") k.DeleteValue(name, false);
-        else k.SetValue(name, int.Parse(prev), RegistryValueKind.DWord);
+        else if (!prev.StartsWith(PrefixoOutroTipo, StringComparison.Ordinal))
+            k.SetValue(name, int.Parse(prev, CultureInfo.InvariantCulture), RegistryValueKind.DWord);
+        else
+        {
+            var partes = prev[PrefixoOutroTipo.Length..].Split(':', 2);
+            var tipo = Enum.Parse<RegistryValueKind>(partes[0]);
+            object valor = tipo switch
+            {
+                RegistryValueKind.QWord => JsonSerializer.Deserialize<long>(partes[1]),
+                RegistryValueKind.MultiString => JsonSerializer.Deserialize<string[]>(partes[1])!,
+                RegistryValueKind.String or RegistryValueKind.ExpandString => JsonSerializer.Deserialize<string>(partes[1])!,
+                _ => JsonSerializer.Deserialize<byte[]>(partes[1])!,
+            };
+            k.SetValue(name, valor, tipo);
+        }
+    }
+
+    /// <summary>Marca, na cópia, o valor que existia com outro tipo: "outro-tipo:Tipo:json".</summary>
+    private const string PrefixoOutroTipo = "outro-tipo:";
+
+    /// <summary>
+    /// O valor original como texto. "&lt;ausente&gt;" só quando ele não existia mesmo: um valor de outro tipo anotado
+    /// assim seria apagado na volta.
+    /// </summary>
+    private static string CopiaDoValor(RegistryKey hive, string path, string name)
+    {
+        using var k = hive.OpenSubKey(path);
+        object? v = k?.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames);
+        if (v is null) return "<ausente>";
+        if (v is int n) return n.ToString(CultureInfo.InvariantCulture);
+        return $"{PrefixoOutroTipo}{k!.GetValueKind(name)}:{JsonSerializer.Serialize(v, v.GetType())}";
     }
 
     private const string DxPath = @"Software\Microsoft\DirectX\UserGpuPreferences";
@@ -273,7 +336,8 @@ public static class WindowsTweaks
         }
         // Aplica na hora, sem precisar sair da conta.
         var p = v.Select(int.Parse).ToArray();
-        SystemParametersInfo(0x0004 /* SPI_SETMOUSE */, 0, p, 0x01 | 0x02);
+        if (!SystemParametersInfo(0x0004 /* SPI_SETMOUSE */, 0, p, 0x01 | 0x02))
+            throw new InvalidOperationException("O Windows recusou a aceleração do mouse.");
     }
 
     // ------------------------------------------------------------------ rolagem da roda

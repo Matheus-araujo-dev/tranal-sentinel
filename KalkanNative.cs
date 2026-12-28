@@ -100,11 +100,11 @@ internal static class KalkanNative
 
     private static HidPGetCaps? ResolverHidPGetCaps()
     {
-        foreach (string dll in new[] { "hid.pd.dll", "hid.dll" })
+        foreach (string dll in new[] { "hid.dll", "hid.pd.dll" })
         {
             try
             {
-                if (!NativeLibrary.TryLoad(dll, out IntPtr lib)) continue;
+                if (!CargaDeDll.TentarDoWindows(dll, out IntPtr lib)) continue;
                 if (!NativeLibrary.TryGetExport(lib, "HidP_GetCaps", out IntPtr funcao)) continue;
                 return Marshal.GetDelegateForFunctionPointer<HidPGetCaps>(funcao);
             }

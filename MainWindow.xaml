@@ -168,6 +168,13 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
+                        <Border x:Name="PastaWarn" Visibility="Collapsed" BorderBrush="{DynamicResource Fg}" BorderThickness="1"
+                                CornerRadius="12" Padding="12,10" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="Pasta do app sem proteção" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap"/>
+                                <TextBlock x:Name="PastaWarnText" Foreground="{DynamicResource Muted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            </StackPanel>
+                        </Border>
                         <Border x:Name="CpuSensorWarn" Visibility="Collapsed" BorderBrush="{DynamicResource Fg}" BorderThickness="1"
                                 CornerRadius="12" Padding="12,10" Margin="0,0,0,12">
                             <StackPanel>

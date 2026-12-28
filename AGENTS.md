@@ -110,6 +110,13 @@ Baseline de avisos: **16 no app**. Acima disso, é regressão.
   `%ProgramFiles%\Tranal Group\Tranal Sentinel`, e escolher outra pasta-raiz
   instala em `<raiz>\Tranal Group\Tranal Sentinel` (`PastaNoGrupo` no `[Code]`
   do `.iss`, a regra única do destino).
+- **A pasta do app só é gravada por administrador** (`installer\proteger-pasta.iss`,
+  rodado antes de copiar os arquivos): o app abre como administrador no logon, e
+  quem troca o `.exe` ganha administrador. Fora do disco do Windows a herança dá
+  "Modificar" a todo usuário. Só a pasta do app é mexida, nunca a do grupo nem as
+  de cima. O app confere ao abrir (`PastaProtegida`) e avisa na lateral, inclusive
+  quando uma pasta de cima pode ser trocada, o que o instalador não corrige.
+  Prova sem instalar nada: `installer\testes\provar-pasta.ps1`.
 - **O instalador leva o driver PawnIO** (decisão do dono, 20/11/2026): sem
   ele, um PC novo fica sem temperatura e consumo da CPU. É o instalador
   oficial do autor (`PawnIO_setup.exe`, versão fixada no `publicar.yml` e no

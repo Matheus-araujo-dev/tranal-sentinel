@@ -2,6 +2,7 @@
 using System.IO;
 using System.Globalization;
 using System.Management;
+using System.Security.AccessControl;
 using System.Net.Http;
 using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
@@ -77,7 +78,38 @@ public static class DriverManager
         return c;
     }
 
-    public static string DownloadFolder => Path.Combine(Path.GetTempPath(), "TranalSentinel", "drivers");
+    private const string PrefixoDaPasta = "TranalSentinel-driver-";
+
+    /// <summary>
+    /// Pasta nova para o instalador. Fica direto em ProgramData, com nome sorteado: no Temp do usuário, ou dentro de
+    /// uma pasta que outro programa pudesse criar antes, o arquivo seria trocado depois da conferência.
+    /// </summary>
+    internal static string NovaPastaDeDriver() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), PrefixoDaPasta + Guid.NewGuid().ToString("N"));
+
+    /// <summary>Só administradores e o sistema, sem herdar a permissão de ProgramData.</summary>
+    internal static DirectorySecurity PermissaoDaPasta()
+    {
+        var p = new DirectorySecurity();
+        p.SetSecurityDescriptorSddlForm("O:BAG:BAD:P(A;OICI;FA;;;BA)(A;OICI;FA;;;SY)");
+        return p;
+    }
+
+    /// <summary>Segura o arquivo: enquanto aberto, ele pode ser lido e executado, mas não trocado nem apagado.</summary>
+    internal static FileStream Prender(string arquivo) => new(arquivo, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+    /// <summary>Apaga os instaladores de vezes anteriores.</summary>
+    private static void LimparPastasAntigas()
+    {
+        try
+        {
+            foreach (var d in Directory.GetDirectories(
+                         Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), PrefixoDaPasta + "*"))
+                try { Directory.Delete(d, true); }
+                catch { /* Instalador ainda aberto: sai na próxima vez. */ }
+        }
+        catch { /* Limpeza é cortesia: não pode impedir a instalação do driver. */ }
+    }
 
     // ------------------------------------------------------------------ WMI
 
@@ -298,8 +330,10 @@ public static class DriverManager
     /// <summary>Baixa o instalador, confere a assinatura da NVIDIA e abre o instalador oficial.</summary>
     public static async Task<string> DownloadAndLaunchAsync(GpuDriverStatus g, Action<string, double> progress, CancellationToken ct)
     {
-        Directory.CreateDirectory(DownloadFolder);
-        string file = Path.Combine(DownloadFolder, Path.GetFileName(new Uri(g.DownloadUrl).AbsolutePath));
+        LimparPastasAntigas();
+        string pasta = NovaPastaDeDriver();
+        new DirectoryInfo(pasta).Create(PermissaoDaPasta());
+        string file = Path.Combine(pasta, Path.GetFileName(new Uri(g.DownloadUrl).AbsolutePath));
         progress("Baixando o driver…", 0);
         using var dreq = new HttpRequestMessage(HttpMethod.Get, g.DownloadUrl);
         if (g.Vendor == "AMD") dreq.Headers.Referrer = new Uri("https://www.amd.com/");
@@ -321,13 +355,22 @@ public static class DriverManager
             }
         }
 
+        // Preso da conferência até a execução: o que foi conferido é o que roda.
+        using var preso = Prender(file);
         progress("Conferindo a assinatura digital…", 1);
-        VerifyPublisher(file, g.Vendor == "AMD" ? "Advanced Micro Devices" : "NVIDIA");
+        try { VerifyPublisher(file, g.Vendor == "AMD" ? "Advanced Micro Devices" : "NVIDIA"); }
+        catch
+        {
+            preso.Dispose();
+            try { Directory.Delete(pasta, true); }
+            catch { /* Se o Windows travar o arquivo, ele sai na próxima limpeza; a mensagem de erro sai do mesmo jeito. */ }
+            throw;
+        }
 
         progress("Criando ponto de restauração (se o Windows permitir)…", 1);
         string restore = await TryRestorePointAsync();
 
-        Process.Start(new ProcessStartInfo(file) { UseShellExecute = true, WorkingDirectory = DownloadFolder });
+        Process.Start(new ProcessStartInfo(file) { UseShellExecute = true, WorkingDirectory = pasta });
         return $"Instalador {g.Latest} aberto (assinatura {g.Vendor} válida). {restore} Siga o instalador; a tela pode piscar durante a instalação.";
     }
 
@@ -335,13 +378,7 @@ public static class DriverManager
     {
         int trust = CorsairSdkInstaller.WinVerifyTrustFile(path);
         if (trust != 0)
-        {
-            try { File.Delete(path); } catch
-            {
-                // O instalador com assinatura inválida precisa ser apagado: se o Windows travar o arquivo, ele fica lá — e a mensagem de erro sai logo abaixo.
-            }
             throw new InvalidOperationException($"Assinatura digital inválida (0x{trust:X8}). O arquivo foi descartado.");
-        }
         string signer = "";
         try
         {
@@ -355,13 +392,7 @@ public static class DriverManager
             // Nome do signatário ilegível: o arquivo é considerado de outro fabricante e descartado logo abaixo, com a mensagem dizendo isso.
         }
         if (!signer.Contains(publisher, StringComparison.OrdinalIgnoreCase))
-        {
-            try { File.Delete(path); } catch
-            {
-                // Arquivo de outro fabricante que precisa ser apagado: se o Windows travar, ele fica na pasta de downloads.
-            }
             throw new InvalidOperationException($"O arquivo está assinado por outro fabricante ({signer}). Foi descartado.");
-        }
     }
 
     private static async Task<string> TryRestorePointAsync()
